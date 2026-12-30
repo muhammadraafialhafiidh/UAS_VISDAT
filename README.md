@@ -2,7 +2,7 @@
 
 > Dashboard interaktif berbasis web untuk mengeksplorasi suhu, curah hujan, dan angin harian di 16 kota Indonesia (7 wilayah) sepanjang 2025 menggunakan dataset statis `data.js` (hasil reanalisis Open-Meteo ERA5 dari `analisis.ipynb`), lengkap dengan peta interaktif, perbandingan 2 kota, mode gelap/terang, dan ekspor CSV/PNG.
 
-🌐 Demo: https://nama-kelompok.vercel.app
+🌐 Demo: https://uasvisdat-pearl.vercel.app/
 
 ## Isi Dashboard
 - **KPI Utama (6 kartu dengan count-up):** jumlah data harian, suhu rata-rata, suhu maks tertinggi, total hujan per kota, hari hujan lebat (>50 mm), dan angin maks rata-rata.
