@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Cuaca 16 Kota Indonesia 2025</title>
+  <meta name="description" content="Dashboard visualisasi data cuaca harian interaktif di 16 kota Indonesia sepanjang 2025 berbasis data Open-Meteo ERA5.">
+  <meta property="og:title" content="Atlas Cuaca 16 Kota Indonesia 2025">
+  <meta property="og:description" content="Eksplorasi suhu, curah hujan, angin harian, peta sebaran, dan perbandingan antar 16 kota Indonesia sepanjang tahun 2025.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23111315'/%3E%3Crect x='14' y='34' width='8' height='16' fill='%23ffffff'/%3E%3Crect x='28' y='24' width='8' height='26' fill='%237da2f5'/%3E%3Crect x='42' y='14' width='8' height='36' fill='%23ffffff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("weather-theme");
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+  <div class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <div class="masthead-id">
+        <span>CAK4XBB3 Visualisasi Data</span>
+        <span class="sep" aria-hidden="true">/</span>
+        <span>Telkom University</span>
+      </div>
+      <div class="masthead-right">
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Ganti ke mode gelap" aria-pressed="false">
+          <span class="theme-icon" id="theme-icon" aria-hidden="true"></span>
+          <span id="theme-label">Mode gelap</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <header class="masthead">
+    <div class="masthead-body">
+      <div class="masthead-title-block">
+        <h1>Cuaca 16 Kota Indonesia <span class="title-year">2025</span></h1>
+        <p class="sub">Rekaman harian suhu, curah hujan, dan angin dari Sumatera hingga Papua. Data reanalisis ERA5 melalui Open-Meteo.</p>
+      </div>
+      <dl class="masthead-specs" aria-label="Cakupan data">
+        <div><dt>Cakupan</dt><dd>16 kota · 7 wilayah</dd></div>
+        <div><dt>Periode</dt><dd>1 Jan – 31 Des 2025</dd></div>
+        <div><dt>Klasifikasi</dt><dd>Intensitas hujan BMKG</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <nav class="toolbar" aria-label="Filter dan kontrol dashboard">
+    <div class="toolbar-inner">
+      <div class="toolbar-row toolbar-row-top">
+        <div class="chips" id="chips" role="group" aria-label="Filter wilayah"></div>
+        <p id="filter-summary" class="filter-summary" aria-live="polite">Memuat data cuaca 2025…</p>
+      </div>
+
+      <div class="toolbar-row toolbar-controls">
+        <label class="control-group select-label">
+          <span class="ctrl-lbl">Kota</span>
+          <select id="filter-kota" aria-label="Pilih kota"></select>
+        </label>
+
+        <div class="range-controls" role="group" aria-label="Filter rentang bulan">
+          <label class="control-group select-label">
+            <span class="ctrl-lbl">Dari</span>
+            <select id="bulan-dari" aria-label="Bulan mulai"></select>
+          </label>
+          <label class="control-group select-label">
+            <span class="ctrl-lbl">Sampai</span>
+            <select id="bulan-sampai" aria-label="Bulan akhir"></select>
+          </label>
+        </div>
+
+        <div class="toolbar-actions">
+          <button type="button" id="btn-reset" class="btn btn-ghost" disabled>Reset</button>
+          <button type="button" id="btn-csv" class="btn btn-primary" disabled>Unduh CSV</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main-content">
+    <div id="status" class="status hidden" role="status" aria-live="polite">
+      <span id="status-text"></span>
+    </div>
+
+    <div id="skeleton-state" aria-hidden="true">
+      <div class="skel-strip"></div>
+      <div class="grid">
+        <div class="panel col-12 skel-map"></div>
+        <div class="panel col-6 skel-chart"></div>
+        <div class="panel col-6 skel-chart"></div>
+      </div>
+    </div>
+
+    <div id="dashboard-content" class="hidden">
+      <section class="kpi-strip reveal" aria-label="Ringkasan metrik utama">
+        <div class="kpi-cell">
+          <small>Data harian</small>
+          <span class="kpi-val" id="kpi-hari">0</span>
+          <em id="sub-hari" class="kpi-sub">-</em>
+        </div>
+        <div class="kpi-cell">
+          <small>Suhu rata-rata (°C)</small>
+          <span class="kpi-val" id="kpi-suhu">0</span>
+          <em id="sub-suhu" class="kpi-sub">-</em>
+        </div>
+        <div class="kpi-cell">
+          <small id="lbl-mx">Suhu maks tertinggi (°C)</small>
+          <span class="kpi-val" id="kpi-mx">0</span>
+          <em id="sub-mx" class="kpi-sub">-</em>
+        </div>
+        <div class="kpi-cell">
+          <small id="lbl-hujan">Total hujan per kota (mm)</small>
+          <span class="kpi-val" id="kpi-hujan">0</span>
+          <em id="sub-hujan" class="kpi-sub">-</em>
+        </div>
+        <div class="kpi-cell">
+          <small>Hari hujan lebat (&gt;50 mm)</small>
+          <span class="kpi-val" id="kpi-lebat">0</span>
+          <em id="sub-lebat" class="kpi-sub">-</em>
+        </div>
+        <div class="kpi-cell">
+          <small>Angin maks rata-rata (km/jam)</small>
+          <span class="kpi-val" id="kpi-angin">0</span>
+          <em id="sub-angin" class="kpi-sub">-</em>
+        </div>
+      </section>
+
+      <section class="grid">
+        <article class="panel col-12 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Peta 01</span>
+              <h2>Sebaran Cuaca 16 Kota</h2>
+              <p class="desc">Ukuran titik mengikuti metrik terpilih, warna mewakili wilayah. Klik titik untuk memfilter.</p>
+            </div>
+            <div class="panel-tools">
+              <label class="control-group select-label compact">
+                <span class="ctrl-lbl">Ukuran</span>
+                <select id="map-metric" aria-label="Metrik ukuran marker peta">
+                  <option value="rain">Total hujan (mm)</option>
+                  <option value="avg">Suhu rata-rata (°C)</option>
+                  <option value="lebat">Hari lebat (&gt;50 mm)</option>
+                  <option value="wind">Angin maks (km/jam)</option>
+                </select>
+              </label>
+              <button type="button" id="btn-map-fit" class="btn-tool" title="Tampilkan seluruh Indonesia" aria-label="Reset tampilan zoom peta">Reset peta</button>
+            </div>
+          </div>
+          <div id="map" class="map-box" role="region" aria-label="Peta interaktif cuaca 16 kota Indonesia"></div>
+          <div class="map-footer">
+            <div class="map-legend" id="map-legend" aria-label="Legenda warna wilayah"></div>
+            <span class="map-note" id="map-note">Klik marker untuk memfilter · basemap © Esri &amp; OpenStreetMap</span>
+          </div>
+        </article>
+
+        <article class="panel col-6 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 01</span>
+              <h2>Tren Suhu Rata-rata Bulanan</h2>
+              <p class="desc">Pola suhu sepanjang rentang bulan aktif (°C), dikelompokkan per wilayah saat semua kota dipilih.</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="suhu" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box"><canvas id="suhu"></canvas></div>
+        </article>
+
+        <article class="panel col-6 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 02</span>
+              <h2>Hujan dan Suhu Bulanan</h2>
+              <p class="desc">Batang menunjukkan curah hujan per kota (mm), garis menunjukkan suhu rata-rata (°C).</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="kombo" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box"><canvas id="kombo"></canvas></div>
+        </article>
+
+        <article class="panel col-6 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 03</span>
+              <h2>Peringkat Total Curah Hujan</h2>
+              <p class="desc">Akumulasi curah hujan pada rentang bulan aktif per kota (mm).</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="hujan" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box tall"><canvas id="hujan"></canvas></div>
+        </article>
+
+        <article class="panel col-6 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 04</span>
+              <h2>Komposisi Intensitas Hujan</h2>
+              <p class="desc">Proporsi hari berdasarkan kategori hujan harian BMKG per kota.</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="komposisi" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box tall"><canvas id="komposisi"></canvas></div>
+        </article>
+
+        <article class="panel col-4 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 05</span>
+              <h2>Proporsi Hari Hujan</h2>
+              <p class="desc">Distribusi hari pada filter aktif.</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="kategori" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box"><canvas id="kategori"></canvas></div>
+        </article>
+
+        <article class="panel col-8 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 06</span>
+              <h2>Suhu Maks vs Curah Hujan Harian</h2>
+              <p class="desc">Satu titik per hari, disampel tiap 3 hari untuk menjaga keterbacaan.</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="scatter" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box"><canvas id="scatter"></canvas></div>
+        </article>
+
+        <article class="panel col-5 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 07</span>
+              <h2>Profil Antar Wilayah</h2>
+              <p class="desc">Indeks relatif 0–100 antar wilayah (0 terendah, 100 tertinggi).</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="radar" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box"><canvas id="radar"></canvas></div>
+        </article>
+
+        <article class="panel col-7 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Fig. 08</span>
+              <h2>Posisi Kota: Suhu vs Hujan</h2>
+              <p class="desc">Ukuran lingkaran sebanding dengan jumlah hari hujan lebat (&gt;50 mm).</p>
+            </div>
+            <button type="button" class="btn-tool" data-export-png="bubble" title="Unduh PNG">PNG</button>
+          </div>
+          <div class="chart-box"><canvas id="bubble"></canvas></div>
+        </article>
+
+        <article class="panel col-12 reveal" id="compare-section">
+          <div class="panel-head compare-head">
+            <div>
+              <span class="fig-no">Perbandingan</span>
+              <h2>Dua Kota Berdampingan</h2>
+              <p class="desc">Selisih metrik utama dan profil bulanan pada rentang bulan aktif.</p>
+            </div>
+            <div class="compare-picker">
+              <label class="control-group select-label compact">
+                <span class="swatch swatch-a" aria-hidden="true"></span>
+                <select id="cmp-a" aria-label="Pilih Kota A"></select>
+              </label>
+              <button type="button" id="btn-swap-cmp" class="btn-tool" title="Tukar posisi Kota A dan Kota B" aria-label="Tukar Kota A dan Kota B">⇄</button>
+              <label class="control-group select-label compact">
+                <span class="swatch swatch-b" aria-hidden="true"></span>
+                <select id="cmp-b" aria-label="Pilih Kota B"></select>
+              </label>
+            </div>
+          </div>
+          <div class="cmp-metrics" id="cmp-metrics"></div>
+          <div class="cmp-charts">
+            <div class="cmp-col">
+              <div class="sub-panel-head">
+                <h3>Fig. 09 · Tren Suhu Bulanan (°C)</h3>
+                <button type="button" class="btn-tool" data-export-png="cmp-suhu" title="Unduh PNG">PNG</button>
+              </div>
+              <div class="chart-box cmp-chart-box"><canvas id="cmp-suhu"></canvas></div>
+            </div>
+            <div class="cmp-col">
+              <div class="sub-panel-head">
+                <h3>Fig. 10 · Curah Hujan Bulanan (mm)</h3>
+                <button type="button" class="btn-tool" data-export-png="cmp-hujan" title="Unduh PNG">PNG</button>
+              </div>
+              <div class="chart-box cmp-chart-box"><canvas id="cmp-hujan"></canvas></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel col-12 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Matriks 01</span>
+              <h2>Heatmap Curah Hujan Bulanan (mm)</h2>
+              <p class="desc">Bulan di luar rentang aktif diredupkan. Klik nama kota untuk memfilter.</p>
+            </div>
+            <div class="legend"><span>Kering</span><div class="scale"></div><span>Basah</span></div>
+          </div>
+          <div class="table-wrap" id="heatmap"></div>
+        </article>
+
+        <article class="panel col-7 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Tabel 01</span>
+              <h2>Ringkasan per Kota</h2>
+              <p class="desc">Klik judul kolom untuk mengurutkan. Klik nama kota untuk memfilter.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead id="tabel-head"></thead>
+              <tbody id="tabel-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel col-5 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Tabel 02</span>
+              <h2>10 Hari Hujan Terekstrem</h2>
+              <p class="desc">Curah hujan harian tertinggi pada filter aktif.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Kota</th>
+                  <th>Tanggal</th>
+                  <th>Hujan (mm)</th>
+                  <th>Kategori</th>
+                </tr>
+              </thead>
+              <tbody id="ekstrem-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel col-12 reveal">
+          <div class="panel-head">
+            <div>
+              <span class="fig-no">Catatan Analisis</span>
+              <h2>Temuan Utama</h2>
+              <p class="desc">Dihitung otomatis dari kombinasi filter aktif.</p>
+            </div>
+            <div class="panel-tools">
+              <span id="copy-feedback" class="copy-feedback" aria-live="polite"></span>
+              <button type="button" id="btn-copy-insight" class="btn-tool">Salin ringkasan</button>
+            </div>
+          </div>
+          <ul id="insight"></ul>
+        </article>
+
+        <article class="panel col-12 reveal sumber">
+          <span class="fig-no">Metadata</span>
+          <h2>Sumber Data &amp; Metodologi</h2>
+          <div class="sumber-grid">
+            <div>
+              <p><strong>Dataset:</strong> Open-Meteo Historical Weather API (reanalisis ERA5).</p>
+              <p><strong>Tautan:</strong>
+                <a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">open-meteo.com/en/docs/historical-weather-api</a>
+              </p>
+              <p><strong>Variabel:</strong> suhu maksimum, suhu rata-rata, curah hujan harian, dan kecepatan angin maksimum (1 Jan–31 Des 2025).</p>
+            </div>
+            <div>
+              <p><strong>Baris aktif:</strong> <span id="jumlah-baris" class="mono">-</span></p>
+              <p><strong>Mode data:</strong> <span id="sumber-mode">-</span></p>
+              <p class="note">Kategori hujan BMKG: Tidak hujan (&lt;0,5 mm), Ringan (0,5–20 mm), Sedang (&gt;20–50 mm), Lebat (&gt;50–100 mm), Sangat lebat (&gt;100 mm). Atribusi: Open-Meteo.com, Leaflet, Esri &amp; OpenStreetMap.</p>
+            </div>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span>Kelompok [isi nama kelompok] · [Nama 1 (NIM)], [Nama 2 (NIM)], [Nama 3 (NIM)], [Nama 4 (NIM)]</span>
+    <span>CAK4XBB3 Visualisasi Data · Telkom University</span>
+  </footer>
+</body>
+</html>
