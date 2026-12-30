@@ -66,7 +66,11 @@ const mean = (r, f) => r.length ? sum(r, f) / r.length : 0;
 const idxKat = mm => KATEGORI.findIndex(k => k.check(mm));
 const wilayahDari = n => KOTA.find(k => k.n === n).w;
 const ck = (n, a = 1) => `hsla(${Math.round((KOTA.findIndex(k => k.n === n) * 137.5) % 360)},72%,56%,${a})`;
-const stagger = ms => ({ delay: c => (c.type === "data" && c.mode === "default") ? c.dataIndex * ms : 0 });
+const prefersReducedMotion = () =>
+  Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const stagger = ms => prefersReducedMotion()
+  ? false
+  : { delay: c => (c.type === "data" && c.mode === "default") ? c.dataIndex * ms : 0 };
 
 function parseLocalDate(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -107,7 +111,7 @@ function applyChartThemeDefaults() {
   Chart.defaults.font.size = 11.5;
   Chart.defaults.color = tc.text;
   Chart.defaults.borderColor = tc.grid;
-  Chart.defaults.animation = { duration: 700, easing: "easeOutQuart" };
+  Chart.defaults.animation = prefersReducedMotion() ? false : { duration: 700, easing: "easeOutQuart" };
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
   Chart.defaults.plugins.legend.labels.pointStyle = "rect";
   Chart.defaults.plugins.legend.labels.boxWidth = 9;
@@ -140,7 +144,6 @@ let uiInitialized = false;
 let copyTimer = null;
 
 const charts = {};
-const seen = {};
 let map = null;
 let tileLayer = null;
 let tileErrorCount = 0;
@@ -460,7 +463,7 @@ const BUILD = {
       },
       options: baseOpts({
         cutout: "56%",
-        animation: { animateRotate: true, animateScale: true, duration: 950 },
+        animation: prefersReducedMotion() ? false : { animateRotate: true, animateScale: true, duration: 750 },
         plugins: {
           legend: { position: "bottom", labels: { color: tc.text, boxWidth: 12, padding: 10 } },
           tooltip: {
@@ -672,11 +675,38 @@ const BUILD = {
 };
 
 function drawChart(id) {
-  if (!seen[id] || !ROWS.length || typeof Chart === "undefined") return;
+  if (!ROWS.length) return;
   const el = $(id);
   if (!el) return;
-  if (charts[id]) charts[id].destroy();
-  charts[id] = new Chart(el, BUILD[id]());
+  const box = el.parentNode;
+
+  if (typeof Chart === "undefined") {
+    if (box && box.querySelector && !box.querySelector(".chart-error")) {
+      const msg = document.createElement("div");
+      msg.className = "chart-error";
+      msg.textContent = "Pustaka grafik Chart.js gagal dimuat. Periksa koneksi internet lalu refresh halaman.";
+      box.appendChild(msg);
+    }
+    return;
+  }
+
+  try {
+    if (charts[id]) {
+      charts[id].destroy();
+      delete charts[id];
+    }
+    const existingErr = box && box.querySelector ? box.querySelector(".chart-error") : null;
+    if (existingErr) existingErr.remove();
+    charts[id] = new Chart(el, BUILD[id]());
+  } catch (err) {
+    console.error(`Gagal menggambar chart "${id}":`, err);
+    if (box && box.querySelector && !box.querySelector(".chart-error")) {
+      const msg = document.createElement("div");
+      msg.className = "chart-error";
+      msg.textContent = `Grafik gagal dirender (${err.message}).`;
+      box.appendChild(msg);
+    }
+  }
 }
 
 // ---------- Peta Interaktif Leaflet ----------
@@ -1021,7 +1051,7 @@ function renderAll() {
 
   updateToolbarSummary(rows.length);
   updateMapMarkers();
-  Object.keys(BUILD).forEach(drawChart);
+  Object.keys(BUILD).filter(id => !id.startsWith("cmp-")).forEach(drawChart);
   renderCompare();
   renderHeatmap();
   renderTable();
@@ -1256,27 +1286,18 @@ function toggleTheme() {
   }
 }
 
-// ---------- Animasi muncul saat scroll + lazy draw chart ----------
+// ---------- Animasi muncul saat scroll (chart selalu langsung dirender) ----------
 function observeReveals() {
   const els = document.querySelectorAll(".reveal");
-  if (!("IntersectionObserver" in window)) {
-    els.forEach(el => {
-      el.classList.add("in");
-      el.querySelectorAll("canvas").forEach(cv => { if (cv.id && BUILD[cv.id]) seen[cv.id] = true; });
-    });
-    return Object.keys(BUILD).forEach(drawChart);
+  if (!("IntersectionObserver" in window) || prefersReducedMotion()) {
+    els.forEach(el => el.classList.add("in"));
+    return;
   }
   const io = new IntersectionObserver(entries => entries.forEach(entry => {
     if (!entry.isIntersecting) return;
     entry.target.classList.add("in");
-    entry.target.querySelectorAll("canvas").forEach(cv => {
-      if (cv.id && BUILD[cv.id]) {
-        seen[cv.id] = true;
-        drawChart(cv.id);
-      }
-    });
     io.unobserve(entry.target);
-  }), { threshold: 0.1 });
+  }), { threshold: 0.08 });
   els.forEach(el => io.observe(el));
 }
 
