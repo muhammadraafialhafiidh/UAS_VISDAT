@@ -674,9 +674,9 @@ const BUILD = {
   },
 };
 
-function drawChart(id) {
+function drawChart(id, forceRecreate = false) {
   if (!ROWS.length) return;
-  const el = $(id);
+  let el = $(id);
   if (!el) return;
   const box = el.parentNode;
 
@@ -691,13 +691,43 @@ function drawChart(id) {
   }
 
   try {
-    if (charts[id]) {
-      charts[id].destroy();
-      delete charts[id];
-    }
     const existingErr = box && box.querySelector ? box.querySelector(".chart-error") : null;
     if (existingErr) existingErr.remove();
-    charts[id] = new Chart(el, BUILD[id]());
+
+    const cfg = BUILD[id]();
+    const existing = charts[id];
+
+    // Reuse instance Chart.js saat filter berubah (tanpa menyalin Proxy internal options!)
+    if (!forceRecreate && existing && existing.canvas === el && existing.config && existing.config.type === cfg.type) {
+      existing.data = cfg.data;
+      // Perbarui callback tooltip agar closure data terbaru (mis. urutan bar hujan/komposisi) tetap akurat
+      const nextCb = cfg.options && cfg.options.plugins && cfg.options.plugins.tooltip && cfg.options.plugins.tooltip.callbacks;
+      if (nextCb) {
+        existing.options.plugins.tooltip.callbacks = nextCb;
+      }
+      // Pastikan seluruh dataset kembali terlihat saat dataset berubah
+      existing.data.datasets.forEach((_, i) => {
+        if (existing.getDatasetMeta(i)) existing.setDatasetVisibility(i, true);
+      });
+      existing.update("none");
+      return;
+    }
+
+    // Recreate (mis. saat ganti tema): ganti node <canvas> segar supaya bebas bug Chart.js v4 reuse canvas
+    if (existing) {
+      existing.destroy();
+      delete charts[id];
+      if (box && box.replaceChild && el.cloneNode) {
+        const fresh = el.cloneNode(false);
+        fresh.removeAttribute("style");
+        fresh.removeAttribute("width");
+        fresh.removeAttribute("height");
+        box.replaceChild(fresh, el);
+        el = fresh;
+      }
+    }
+
+    charts[id] = new Chart(el, cfg);
   } catch (err) {
     console.error(`Gagal menggambar chart "${id}":`, err);
     if (box && box.querySelector && !box.querySelector(".chart-error")) {
@@ -1051,7 +1081,7 @@ function renderAll() {
 
   updateToolbarSummary(rows.length);
   updateMapMarkers();
-  Object.keys(BUILD).filter(id => !id.startsWith("cmp-")).forEach(drawChart);
+  Object.keys(BUILD).filter(id => !id.startsWith("cmp-")).forEach(id => drawChart(id));
   renderCompare();
   renderHeatmap();
   renderTable();
@@ -1281,7 +1311,7 @@ function toggleTheme() {
   setMapTiles();
   if (ROWS.length) {
     updateMapMarkers();
-    Object.keys(BUILD).forEach(drawChart);
+    Object.keys(BUILD).forEach(id => drawChart(id, true));
     renderHeatmap();
   }
 }
